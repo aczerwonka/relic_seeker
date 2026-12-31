@@ -1,0 +1,10 @@
+<!doctype html><body style="margin:0;background:#666"><canvas id=c></canvas><script type=module>
+import { makeTables, paint } from '/src/assets/TexturePainter.ts';
+const p=new URLSearchParams(location.search), names=p.get('m').split(','), n=+(p.get('n')??1024), t=makeTables(n), c=document.getElementById('c'), S=+(p.get('s')??n);
+c.width=S*names.length; c.height=S; const g=c.getContext('2d'), ms=[];
+names.forEach((m,k)=>{ const t0=performance.now(), s=paint(m,t); ms.push(m+' '+Math.round(performance.now()-t0)); const im=new ImageData(n,n);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){ const i=((n-1-y)*n+x)*4,q=(y*n+x)*4, nx=(s.normal[q]-127.5)/127.5, ny=(s.normal[q+1]-127.5)/127.5, nz=(s.normal[q+2]-127.5)/127.5; const l=p.has('raw')?1:(.35*s.orm[q]/255+Math.max(0,-nx*.5+ny*.55+nz*.67)*.95);
+  for(let e=0;e<3;e++) im.data[i+e]=s.albedo[q+e]*l; im.data[i+3]=s.albedo[q+3]; }
+ const o=new OffscreenCanvas(n,n); o.getContext('2d').putImageData(im,0,0); g.drawImage(o,0,0,S,S,k*S,0,S,S); });
+window.done=ms.join(', ');
+</script>

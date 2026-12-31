@@ -1,0 +1,27 @@
+// Gra na emulowanym telefonie, prawdziwe dotknięcia (też dwoma palcami naraz): node dev/touch.mjs [adres]
+import { chromium } from '@playwright/test';
+const b = await chromium.launch({ channel: 'chromium', args: ['--use-angle=gl-egl', '--ignore-gpu-blocklist', '--enable-gpu'] });
+const c = await b.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true });
+const p = await c.newPage(), errs = [], cdp = await c.newCDPSession(p); let bad = 0;
+p.on('console', (m) => m.type() === 'error' && errs.push(m.text())); p.on('pageerror', (e) => errs.push(e.message));
+const G = (e) => p.evaluate(`(() => { const G = __GAME_DEBUG__; return ${e}; })()`), shot = (n) => p.screenshot({ path: `dev/shots/touch-${n}.png` });
+const ok = (n, v, x = '') => { if (!v) bad++; console.log(v ? 'ok ' : 'ŹLE', n, x); };
+const pts = new Map(), send = (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...pts].map(([id, [x, y]]) => ({ id, x, y })) });
+const down = (id, x, y) => { pts.set(id, [x, y]); return send('touchStart'); }, move = (id, x, y) => { pts.set(id, [x, y]); return send('touchMove'); }, up = (id) => { pts.delete(id); return send('touchEnd'); };
+const at = async (s) => { const r = await p.locator(s).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+const until = (e) => p.waitForFunction(`(() => { const G = __GAME_DEBUG__; return ${e}; })()`, null, { timeout: 15000 }).then(() => true, () => false), rest = (ms) => p.waitForTimeout(ms);
+const tap = async (id, s) => { await down(id, ...(await at(s))); await up(id); };
+await p.goto(process.argv[2] ?? 'http://127.0.0.1:4173/'); await p.waitForFunction(() => window.__GAME_DEBUG__ && !document.querySelector('.load'), null, { timeout: 90000 });
+ok('jakość na start', (await G('G.quality()')) === 'low'); await shot('menu');
+await p.getByRole('button', { name: 'PLAY' }).tap(); ok('gra ruszyła', await until("G.state === 'PLAYING' && G.mode === 'ground'")); await rest(500); await shot('gra');
+let a = await G('G.position'); await down(1, 120, 280); await move(1, 120, 235); await rest(1200); let d = await G('G.position'); const walk = Math.hypot(d[0] - a[0], d[2] - a[2]); ok('gałka', walk > 0.8, walk.toFixed(1) + ' m');
+await move(1, 120, 180); await rest(300); await shot('sprint'); ok('sprint za krawędzią', await p.locator('.stick.run').count());
+let y = await G('G.cameraYaw'); await down(2, 560, 120); await move(2, 620, 120); await move(2, 660, 120); await rest(300); ok('kamera drugim palcem w biegu', Math.abs(await G('G.cameraYaw') - y) > 0.2); await up(2);
+await tap(3, '.pad .a'); ok('krótkie A skacze w biegu', await until("G.mode === 'air'")); await up(1); await until("G.mode === 'ground'"); await rest(700);
+a = await G('G.position'); await rest(500); d = await G('G.position'); ok('puszczenie zatrzymuje', Math.hypot(d[0] - a[0], d[2] - a[2]) < 0.1);
+const t = await G('G.torch'); await tap(1, '.pad .y'); ok('Y pochodnia', await until(`G.torch !== ${t}`));
+await tap(1, '.pad .lt'); ok('LT celuje', await until('G.aiming')); await rest(300); const s = await G('G.shots'); await tap(1, '.pad .rt'); ok('RT strzela', await until(`G.shots > ${s}`)); await shot('cel'); await tap(1, '.pad .lt'); ok('LT drugi raz puszcza', await until('!G.aiming'));
+await tap(1, '.pad .menu'); ok('pauza', await until("G.state === 'PAUSED'")); await rest(300); await shot('pauza');
+await p.getByRole('button', { name: 'Wróć do gry' }).tap(); ok('powrót', await until("G.state === 'PLAYING'"));
+await p.setViewportSize({ width: 390, height: 844 }); await rest(900); await shot('pion');
+ok('bez błędów', !errs.length, errs.join(' | ')); await b.close(); process.exit(bad ? 1 : 0);
