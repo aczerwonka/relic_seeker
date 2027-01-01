@@ -51,6 +51,7 @@ export class CameraController {
   get inCutscene(): boolean { return this.shots.length > 0; }
 
   snap(p: CharacterController, yaw = p.yaw): void {
+    this.skip(); // a scene that is cut off still has to end, or the game would wait for it for ever
     this.yaw = yaw;
     this.pitch = 0.2;
     this.focus.set(p.feet.x, p.feet.y + 1.5, p.feet.z);

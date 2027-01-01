@@ -4,18 +4,17 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { PhysicsBody } from '@babylonjs/core/Physics/v2/physicsBody';
 import type { Fire, MatName } from '../core/contracts';
 import { clamp, type Geo, type Kit, lerp, noise3, rng, smooth, type V3 } from '../assets/Geometry';
-import { EgyptProps } from '../assets/props/egypt';
+import { EgyptProps, FERRY_ROPE } from '../assets/props/egypt';
 import { SUN_DIR } from '../core/Environment';
 import { bladeAngle, LeverPuzzle } from '../gameplay/PuzzleSystem';
 import { boulderWay, ferry, type Gift, JarLock, Judgement, procession, TimedGate, waveOf } from '../gameplay/TombPuzzles';
 import { SIGNS as SEALS, sign } from '../assets/props/sculpt';
 import type { PropPart } from '../assets/PropsBuilder';
 import type { Den } from '../gameplay/Beasts';
-import type { BodyMeta } from '../gameplay/CharacterController';
 import { createGodRay } from '../shaders/GodRaysShader';
 import { Tween } from './anim';
 import { LevelKit } from './LevelKit';
-import { Door, platform, spikes } from './Mechanics';
+import { Door, raft, spikes } from './Mechanics';
 import { part } from './SkyCity';
 import type { Game, Shot } from './World';
 import { bladeHits } from './Zone4_SunSanctum';
@@ -314,17 +313,6 @@ export function* buildZone8(g: Game): Build {
     doors[key] = new Door(k, key === 'guard' || key === 'gallery' ? gate(k, width, height) : E.stoneDoor({ width, height, seed: k.nextSeed() }), { x, y, z, width, height, turn });
   };
 
-  /** platform that also takes her along sideways: Havok's character only follows it up and down. A jump keeps the way of what she jumped from */
-  const swayed = { x: 0, z: 0, by: null as Vector3 | null };
-  w.onUpdate(8, (dt) => { if (swayed.by && g.player.mode === 'air') { if (dt > 0 && g.playing()) g.player.carry(swayed.x * dt, 0, swayed.z * dt); } else swayed.by = null; });
-  const raft = (c: LevelKit, vis: PropPart, size: readonly [number, number, number], path: (t: number, o: Vector3) => Vector3, meta: BodyMeta = {}): void => {
-    const top = platform(c, vis, size, path, meta), was = top.clone();
-    w.onUpdate(8, (dt) => {
-      const p = g.player;
-      if (dt > 0 && p.mode === 'ground' && Math.abs(feet.x - was.x) < size[0] / 2 + 0.2 && Math.abs(feet.z - was.z) < size[2] / 2 + 0.2 && Math.abs(feet.y - was.y) < 0.3 && Vector3.DistanceSquared(top, was) < 1) { p.carry(top.x - was.x, top.y - feet.y + 0.01, top.z - was.z); swayed.x = (top.x - was.x) / dt; swayed.z = (top.z - was.z) / dt; swayed.by = top; }
-      was.copyFrom(top);
-    });
-  };
 
   yield 0.12;
   // ───────── 1. way in: buried hall, spikes, the boulder, the first guard ─────────
@@ -652,8 +640,8 @@ export function* buildZone8(g: Game): Build {
   for (const [x, z, a, b, bottom] of [[5.4, 1206.1, 2.6, 2.6, Q], [5.4, 1210.8, 2.6, 2.4, Q], [5.4, 1208.5, 2.6, 2.3, Q + 1.35], [9.6, 1211.4, 6, 1.2, Q], [12.6, 1208.4, 1.4, 7.4, Q], [9.4, 1208.2, 6.6, 6.8, Q + 3.4]] as const) river.slab(x, -2.6 + (bottom > Q + 3 ? 0.3 : 0), z, a, -2.6 + (bottom > Q + 3 ? 0.3 : 0) - bottom, b, { mat: 'caveRock', look: 'rock', meta: rockWall });
   river.secret(13, 9.8, Q, 1207.6);
   river.put(E.pots({ count: 5, radius: 0.7, seed: 21 }), 10.8, Q, 1209.9); river.burn(8, Q + 0.12, 1206.2, 0.1);
-  /** barque lying along x */
-  const barque = (length: number, path: (t: number, o: Vector3) => Vector3): void => { const vis = E.barque({ length }); raft(river, vis, [length, 0.6, 2.4], path, { surface: 'wood', noGrab: true }); vis.root.rotation.y = Math.PI / 2; };
+  /** ferry lying along x; it hangs on a loop of rope, so it needs no crew */
+  const barque = (length: number, path: (t: number, o: Vector3) => Vector3): void => { const vis = E.barque({ length, ferry: true }); raft(river, vis, [length, 0.6, 2.4], path, { surface: 'wood', noGrab: true }); vis.root.rotation.y = Math.PI / 2; };
   /** beam across the arm of the river: `low` ones are jumped, under the others she ducks */
   const beam = (x: number, z: number, low: boolean): void => {
     const y = low ? D + 0.26 : D + 1.52, h = low ? 0.42 : 0.6;
@@ -662,6 +650,28 @@ export function* buildZone8(g: Game): Build {
     for (const e of [-1, 1]) { river.put(P.column({ height: D + 2.6 - BED, radius: 0.42, mat: 'templeStone', broken: true, seed: river.nextSeed() }), x, BED, z + e * 2.05); river.cyl(x, BED, z + e * 2.05, 0.42, D + 2.6 - BED, rockWall); }
   };
   const one = R.one, two = R.two, three = R.three;
+  /** two strands of rope along x, `drop` = how far they hang below their usual height */
+  const strands = (z: number, x0: number, x1: number, drop: (x: number) => number = () => 0): void => {
+    const n = Math.ceil((x1 - x0) / 0.5);
+    river.put(part(river, 'rope', (q) => { const g = q.g('wood').tint(0.95, 0.78, 0.5); for (const e of [-1, 1]) g.begin(50).tube(Array.from({ length: n + 1 }, (_, i): V3 => { const x = lerp(x0, x1, i / n); return [x, D + FERRY_ROPE.y - drop(x), e * FERRY_ROPE.x]; }), 0.045, 6); g.tint(1); }), 0, 0, z, 0, { shadow: false });
+  };
+  /** the loop runs round a bronze wheel on a post at either end; the wheels turn as the boat moves */
+  const haul = (z: number, x0: number, x1: number, at: (t: number) => number): void => {
+    strands(z, x0, x1);
+    for (const x of [x0, x1]) {
+      river.put(P.column({ height: D - 0.62 - BED, radius: 0.34, mat: 'templeStone', seed: river.nextSeed() }), x, BED, z); river.cyl(x, BED, z, 0.5, D - BED, rockWall);
+      const wheel = part(river, 'ropeWheel', (q) => {
+        const b = q.g('bronze'), R0 = FERRY_ROPE.x;
+        b.begin(40).lathe([[0, -0.3], [0.12, -0.3], [0.12, -0.12], [R0 + 0.1, -0.12], [R0 + 0.1, -0.07], [R0 - 0.03, -0.04], [R0 - 0.03, 0.04], [R0 + 0.1, 0.07], [R0 + 0.1, 0.12], [0.16, 0.13], [0.14, 0.3], [0, 0.34]], 20);
+        for (let i = 0; i < 4; i++) { const a = (i * Math.PI) / 2; q.g('gold').begin(30).push(Math.sin(a) * 0.32, 0.14, Math.cos(a) * 0.32, 0, a).box(0.07, 0.05, 0.3, { bevel: 0.015, ao: 0 }).pop(); }
+      });
+      river.put(wheel, x, D + FERRY_ROPE.y, z, 0, { live: true });
+      w.onUpdate(8, () => { wheel.root.rotation.y = at(w.time) / FERRY_ROPE.x; });
+    }
+  };
+  haul(one.z, -16.9, 18.2, barqueOne); haul(two.z, -19.2, 20, (t) => barqueTwo(t, 0));
+  // the third loop goes down into the river at both ends and takes the boats with it
+  strands(three.z, three.x0 - three.afloat, three.x0, (x) => 3.2 * procession(0, (three.x0 - x) / three.gap, three.n, three.speed, three.gap, three.afloat).sunk);
   barque(one.length, (t, o) => o.set(barqueOne(t), D, one.z));
   for (const x of one.low) beam(x, one.z, true); beam(one.high, one.z, false);
   quay(14.6, 23, 1217.8, 1225.6, Q);

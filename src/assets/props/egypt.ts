@@ -202,6 +202,8 @@ type Opener = PropPart & { setOpen(t: number): void };
 type Setter = PropPart & { setT(t: number): void };
 
 /** Things of zones 7 and 8. Statues and doors look towards -z. Dimensions are a contract with the level code, see docs/CONTRACTS.md. */
+/** where the two strands of the rope run past a ferry, from the middle of its deck */
+export const FERRY_ROPE = { x: 0.45, y: -0.32 };
 export class EgyptProps {
   private readonly lapis: Material;
   constructor(private readonly scene: Scene, private readonly mats: MaterialLibrary) { this.lapis = mats.crystal(new Color3(0.012, 0.07, 0.42), 0.12); }
@@ -645,16 +647,31 @@ export class EgyptProps {
       for (const q of [g, t]) q.pop();
     });
   }
-  barque(o: { length: number }): PropPart {
-    const L = o.length, W = 2.4;
-    return this.part('barque', (k) => {
+  /** `ferry`: a plain boat that is hauled along a loop of rope: blunt hull right under the deck, low ends, rings for the two strands (local x = ±FERRY_ROPE.x, y = FERRY_ROPE.y), nobody has to row it */
+  barque(o: { length: number; ferry?: boolean }): PropPart {
+    const L = o.length, W = 2.4, ferry = !!o.ferry;
+    return this.part(ferry ? 'ferry' : 'barque', (k) => {
       const w = k.g('wood'), au = k.g('gold'), g = lime(k, 3), r = rng(Math.round(L * 10));
       // deck in planks across the frame, level at y = 0
       const n = 6; for (let i = 0; i < n; i++) { const s = lerp(0.78, 1.02, r()); w.offset(r(), Math.floor(r() * 12) / 12).tint(s, s * 0.94, s * 0.84).push(((i + 0.5) / n - 0.5) * (W - 0.24), -0.06, 0).begin(30).box((W - 0.24) / n - 0.012, 0.12, L - 0.1, { bevel: 0.012, seg: [3, 3, Math.max(4, Math.round(L / 1.5))], ao: 0, chip: 0.6 }).pop(); }
       w.offset(0, 0).tint(0.7, 0.42, 0.28); for (const s of [-1, 1]) { w.push(s * (W / 2 - 0.06), -0.07, 0).begin(30).box(0.115, 0.14, L, { bevel: 0.02, ao: 0 }).pop(); w.push(0, -0.075, s * (L / 2 - 0.06)).begin(30).box(W - 0.22, 0.13, 0.115, { bevel: 0.02, ao: 0 }).pop(); }
       // hull: bundles of papyrus turned into cedar, painted strakes
-      const E = L * 0.5 + 0.35, hw = (t: number) => 1.12 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 3.2)), 0.6) + 0.13, keel = (t: number) => -0.95 + 0.62 * Math.pow(Math.abs(t), 2.6), su = 12, sv = 26;
-      for (let q = 0; q < su; q++) { const c = [[0.36, 0.24, 0.16], [0.9, 0.62, 0.3], [0.2, 0.32, 0.5], [0.9, 0.62, 0.3], [0.56, 0.2, 0.13], [0.42, 0.28, 0.18]][Math.min(q, su - 1 - q)] as V3, m = q === 1 || q === su - 2 ? au : w; m.begin(40).grid(2, sv, (i, j, p) => { const t = (j / sv) * 2 - 1, a = ((q + i / 2) / su - 0.5) * Math.PI, bump = i === 1 ? 1.025 : 1, l = (i === 1 ? 1.05 : 0.7) * lerp(0.62, 1, Math.abs(a) / 1.57); m === au ? m.tint(l) : m.tint(c[0] * l, c[1] * l, c[2] * l); p[0] = Math.sin(a) * hw(t) * bump; p[1] = -0.13 + (keel(t) + 0.13) * Math.pow(Math.cos(a), 0.75) * bump; p[2] = t * E; p[3] = (t * E) / 4; p[4] = (q + i / 2) / su; }); }
+      const E = L * 0.5 + 0.35, hw = (t: number) => ferry ? 1.16 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 14)), 0.5) + 0.1 : 1.12 * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 3.2)), 0.6) + 0.13, keel = (t: number) => -0.95 + 0.62 * Math.pow(Math.abs(t), 2.6), su = 12, sv = 26;
+      for (let q = 0; q < su; q++) { const c = [[0.36, 0.24, 0.16], [0.9, 0.62, 0.3], [0.2, 0.32, 0.5], [0.9, 0.62, 0.3], [0.56, 0.2, 0.13], [0.42, 0.28, 0.18]][Math.min(q, su - 1 - q)] as V3, m = q === 1 || q === su - 2 ? au : w; m.begin(40).grid(2, sv, (i, j, p) => { const t0 = (j / sv) * 2 - 1, t = ferry ? Math.sin(t0 * Math.PI / 2) : t0, a = ((q + i / 2) / su - 0.5) * Math.PI, bump = i === 1 ? 1.025 : 1, l = (i === 1 ? 1.05 : 0.7) * lerp(0.62, 1, Math.abs(a) / 1.57); m === au ? m.tint(l) : m.tint(c[0] * l, c[1] * l, c[2] * l); p[0] = Math.sin(a) * hw(t) * bump; p[1] = -0.13 + (keel(t) + 0.13) * Math.pow(Math.cos(a), 0.75) * bump; p[2] = t * E; p[3] = (t * E) / 4; p[4] = (q + i / 2) / su; }); }
+      if (ferry) {
+        for (const s of [-1, 1]) {
+          // low stem that leans out and ends in a closed bud, lashed with bronze
+          const z = (d: number) => s * (E + d), path = spline([[0, -0.5, z(-0.45)], [0, -0.26, z(-0.05)], [0, 0.12, z(0.24)], [0, 0.56, z(0.34)]], 5), m = path.length - 1, R = (q: number) => lerp(0.2, 0.1, q), end = path[m];
+          w.tint(0.6, 0.4, 0.26).begin(60).tube(path, R, 10);
+          for (const i of [6, 11]) { const a = path[i], b = path[i + 1]; au.tint(0.8).begin(40).tube([a, b], R(i / m) * 1.14, 10); }
+          au.tint(0.9).push(end[0], end[1], end[2], s * 0.2).begin(50).lathe([[0.1, -0.03], [0.13, 0.02], [0.155, 0.1], [0.12, 0.22], [0.05, 0.33], [0, 0.36]], 14).pop();
+          // rings the ropes run through
+          for (const e of [-1, 1]) au.tint(0.75).push(e * FERRY_ROPE.x, FERRY_ROPE.y, s * (L / 2 + 0.2), Math.PI / 2).begin(40).lathe([[0.07, -0.16], [0.13, -0.16], [0.13, 0.16], [0.07, 0.16]], 12).pop();
+          for (const f of [-1, 1]) { dye(g, CREAM); g.push(f * (hw(0.6) + 0.015), -0.3, s * E * 0.6, 0, (f * Math.PI) / 2, 0, 0.24, 0.16, 0.24); sign(g, 'eye', 0.14); g.pop(); }
+        }
+        dye(g, LIME); w.tint(1); au.tint(1);
+        return;
+      }
       for (const s of [-1, 1]) {
         // stem and stern sweep up and open into a papyrus bloom
         const back = s > 0, z = (d: number) => s * (E + d), path = spline(back ? [[0, -0.38, z(-0.5)], [0, -0.05, z(0.1)], [0, 0.8, z(0.75)], [0, 1.9, z(0.85)], [0, 2.7, z(0.35)], [0, 2.9, z(-0.25)]] : [[0, -0.38, z(-0.5)], [0, -0.05, z(0.15)], [0, 0.9, z(0.75)], [0, 2.1, z(0.95)], [0, 3.1, z(0.8)]], 5), m = path.length - 1;

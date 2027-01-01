@@ -13,7 +13,7 @@ import { bladeAngle, headReach, LeverPuzzle } from '../gameplay/PuzzleSystem';
 import { createGodRay } from '../shaders/GodRaysShader';
 import { Tween } from './anim';
 import { LevelKit } from './LevelKit';
-import { Door, platform, spikes } from './Mechanics';
+import { Door, raft, spikes } from './Mechanics';
 import type { Game, Shot } from './World';
 import { bladeHits } from './Zone4_SunSanctum';
 import { HEAD_PERIOD } from './Zone5_JungleTemple';
@@ -25,6 +25,8 @@ export const HEART = V(0, 0.05, 600);
 export const CALENDAR = { signs: 6, goal: [2, 3, 5], start: [0, 0, 0] } as const;
 export const POSTS = [[-3.4, 738.6], [0, 737.8], [3.4, 738.6]] as const;
 export const SPIKES = { z: [616.4, 620.6, 624.8], depth: 2.2, period: 3.8 } as const;
+/** steles that name the sign of each ring: x, z, turn; between the buttresses of the walls */
+export const CLUES = [[-12.7, 729, -Math.PI / 2], [12.7, 735, Math.PI / 2], [2.67, 719.3, Math.PI]] as const;
 /** heights: chambers of the jaguars, water before and after, bottom, crypt, calendar, top of the shaft */
 const Y = { cats: -3, full: -5, low: -15.82, bed: -16, crypt: -15.6, day: -12.7, top: 10.2, heart: 11 } as const;
 /** pillars in the cistern (x, top, z, size), then the loose slabs between them */
@@ -138,14 +140,7 @@ export function* buildZone6(g: Game): Build {
   };
   const glow = (x: number, y: number, z: number, intensity: number, range: number, color = new Color3(0.2, 1, 0.55)) => g.pool.add({ position: V(x, y, z), color, intensity, range, flicker: 0, enabled: true });
   /** floating slab that carries her along */
-  const ferry = (c: LevelKit, size: readonly [number, number, number], path: (t: number, o: Vector3) => Vector3) => {
-    const top = platform(c, H.deck({ w: size[0], h: size[1], d: size[2], seed: c.nextSeed(), tone: EARTH, keel: true }), size, path), was = top.clone();
-    w.onUpdate(6, (dt) => {
-      const f = g.player.feet;
-      if (dt > 0 && g.player.mode === 'ground' && Math.abs(f.x - was.x) < size[0] / 2 + 0.2 && Math.abs(f.z - was.z) < size[2] / 2 + 0.2 && Math.abs(f.y - was.y) < 0.3) g.player.carry(top.x - was.x, top.y - f.y + 0.01, top.z - was.z);
-      was.copyFrom(top);
-    });
-  };
+  const ferry = (c: LevelKit, size: readonly [number, number, number], path: (t: number, o: Vector3) => Vector3) => raft(c, H.deck({ w: size[0], h: size[1], d: size[2], seed: c.nextSeed(), tone: EARTH, keel: true }), size, path);
   /** bridge of slabs that come from (dx, dy, dz) one after another; solid once all are there */
   const bridge = (c: LevelKit, parts: readonly (readonly [number, number, number, number])[], top: number, from: V3, seconds: number, h = 0.5) => {
     const vis = parts.map(([x, z, a, b]) => c.put(H.deck({ w: a, h, d: b, seed: c.nextSeed(), tone: EARTH, keel: from[1] !== 0 }), x, top, z, 0, { live: true })), n = parts.length;
@@ -364,10 +359,10 @@ export function* buildZone6(g: Game): Build {
     if (roll > 0 && (roll -= dt) <= 0) wheelShot();
   });
   w.persist('z6-days', stone, () => { roll = 0; stone.steps.forEach((v, i) => { drawn[i] = v; cal.setRing(i, v); posts[i].setTurn(v); }); D4.snap(stone.done); });
-  ([[-12.7, 729, -Math.PI / 2], [12.7, 735, Math.PI / 2], [5, 719.3, Math.PI]] as const).forEach(([x, z, a], i) => {
+  CLUES.forEach(([x, z, a], i) => {
     c4.put(H.stele({ sign: CALENDAR.goal[i], dots: i + 1, tone: DARK }), x, day, z, a);
     c4.box(x, day + 1.35, z, i < 2 ? 0.8 : 1.9, 2.7, i < 2 ? 1.9 : 0.8, { noGrab: true });
-    for (const s of [-1, 1]) if (i < 2 || s > 0) c4.brazier(x - Math.sin(a) * 0.7 + (i === 2 ? s * 2.5 : 0), day, z - Math.cos(a) * 0.7 + (i === 2 ? 0 : s * 2.5), 0.34, true);
+    for (const s of [-1, 1]) if (i < 2 || s > 0) c4.brazier(x - Math.sin(a) * 0.7 + (i === 2 ? 1.45 : 0), day, z - Math.cos(a) * 0.7 + (i === 2 ? 0 : s * 2.5), 0.34, true);
   });
   for (const s of [-1, 1]) pan(c4, s * 7.2, day, 742.6, 0.6);
   c4.put(H.roots({ width: 5, length: 7, seed: 41 }), -10.5, day + 9.6, CZ + 10.5, -Math.PI / 4); c4.put(H.offerings({ radius: 1.2, count: 30, seed: 17 }), 10, day, 724.6);

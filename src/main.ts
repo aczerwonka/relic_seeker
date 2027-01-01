@@ -295,6 +295,8 @@ async function start(): Promise<void> {
     freeze(on: boolean) { holdSim = on; },
     advance(seconds: number, keys: Partial<ReturnType<InputManager['poll']>> = {}) { for (let t = 0; t < seconds; t += 1 / 30) { session.loadNow(); simulate(1 / 30, { ...input.poll(1 / 30), ...keys }); } session.loadNow(); },
     render() { scene.render(); },
+    /** one frame of the whole game with this input, for a bot that plays in the browser */
+    step(dt: number, keys: ReturnType<InputManager['poll']>) { session.loadNow(); simulate(dt, keys); },
     /** waits until the stage in sight is built and on the card */
     async settled() { while (loading || session.missing) await new Promise((r) => setTimeout(r, 20)); },
   };
@@ -326,7 +328,8 @@ async function start(): Promise<void> {
     report(`tempo${session.world.zone}-${Math.round(1000 / (pace.ms / pace.n))}kl-procesor${(pace.js / pace.n).toFixed(1)}ms-${engine.getRenderHeight()}p-${ctx.quality}`);
     pace = null;
   };
-  engine.runRenderLoop(() => {
+  let broken = 0;
+  const frame = (): void => {
     if (!loading && session.missing) loading = fetchStage().catch((e: unknown) => fail('other', String(e)));
     if (holdSim || loading) return;
     const now = performance.now(), ms = now - last;
@@ -336,6 +339,15 @@ async function start(): Promise<void> {
     scene.render();
     if (weak) tempo(ms, performance.now() - now);
     if (fpsBox) fpsBox.textContent = `${engine.getFps().toFixed(0)} kl./s  ${engine.getRenderWidth()}x${engine.getRenderHeight()}  ${DEBUG.drawCalls} rys.  ${(DEBUG.triangles / 1000).toFixed(0)}k trójk.`;
+  };
+  // one bad frame must not stop the game for good: it is logged and the next one is tried
+  engine.runRenderLoop(() => {
+    try { frame(); broken = 0; } catch (e) {
+      const p = session.player;
+      oops(e, `${session.world.zone}-${session.state.current}-${p.mode}-${[p.feet.x, p.feet.y, p.feet.z].map((v) => v.toFixed(1)).join('_')}`);
+      if (++broken === 60) { try { session.retry(); } catch (x) { oops(x, 'powrot'); } } // back to the checkpoint
+      else if (broken > 180) fail('other', e instanceof Error ? e.message : String(e));
+    }
   });
   await progress(1);
   void audio.prepare(); // sounds are synthesised in a worker while the title screen is up
@@ -349,6 +361,17 @@ async function start(): Promise<void> {
 }
 
 /** Error screen that also works with a pad: A tries again, B goes back to the list of games (where there is one). */
+/** every different error goes to the server log once, with the place where it happened */
+const told = new Set<string>();
+function oops(e: unknown, where: string): void {
+  const text = e instanceof Error ? `${e.message}-${(e.stack ?? '').split('\n').slice(1, 4).map((l) => /([\w$.]+) \(.*?(:\d+:\d+)\)/.exec(l)?.slice(1).join('') ?? /:\d+:\d+/.exec(l)?.[0] ?? '').join('<')}` : String(e);
+  if (told.has(text) || told.size >= 8) return;
+  told.add(text);
+  console.error(e);
+  report(`wyjatek-${where}-${text}`);
+}
+addEventListener('error', (e) => { if (e.error) oops(e.error, stage); });
+addEventListener('unhandledrejection', (e) => oops(e.reason, stage));
 function fail(kind: ConstructorParameters<typeof BootError>[0], detail: string): void {
   if (leaving || load.classList.contains('bad')) return;
   report(`blad-${kind}-${stage}-${detail}`);

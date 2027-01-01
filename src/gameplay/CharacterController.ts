@@ -51,7 +51,9 @@ export interface PlayerHooks {
   hazard(kind: 'river' | 'fall'): void;
   damage(amount: number): void;
 }
-export interface BodyMeta { surface?: Surface; noGrab?: boolean; ledgeOnly?: boolean; onStand?: () => void; /** a ramp that looks like stairs */ steps?: StairRun }
+export interface BodyMeta {
+  /** the deck takes her along itself (see `raft` in Mechanics): the engine must not add the speed of the deck once more */
+  carries?: boolean; surface?: Surface; noGrab?: boolean; ledgeOnly?: boolean; onStand?: () => void; /** a ramp that looks like stairs */ steps?: StairRun }
 
 const UP = Vector3.UpReadOnly;
 const DOWN = new Vector3(0, -1, 0);
@@ -151,6 +153,7 @@ export class CharacterController {
     this.setCrouch(false);
     this.feet.copyFrom(p);
     this.vel.setAll(0);
+    this.drift.setAll(0);
     this.yaw = yaw;
     this.endPush();
     this.mode = 'air';
@@ -223,6 +226,14 @@ export class CharacterController {
   }
   /** moved along by what she stands on: Havok's character only follows a platform up and down */
   carry(dx: number, dy: number, dz: number): void { const p = this.cc.getPosition(); this.cc.setPosition(new Vector3(p.x + dx, p.y + dy, p.z + dz)); this.feet.set(this.feet.x + dx, this.feet.y + dy, this.feet.z + dz); }
+  /** one step of a deck under her feet. A jump or a step over the rim keeps the way the deck had */
+  ride(dx: number, dy: number, dz: number, dt: number): void { this.carry(dx, dy, dz); this.drift.set(dx / dt, 0, dz / dt); }
+  private readonly drift = new Vector3();
+  /** The engine measures the speed of moving bodies from one drawn frame to the next and would push her along with it, on top of `ride`: twice as fast as the deck. Without drawn frames (tests) it never does. */
+  private forgetDecks(): void {
+    const cc = this.cc as unknown as { _manifold: { bodyB: { body: PhysicsBody } }[]; _bodyPositionTracking: Map<number, unknown> };
+    for (const { bodyB: { body } } of cc._manifold) if (!body.isDisposed && (body.transformNode.metadata as BodyMeta | null)?.carries) cc._bodyPositionTracking.delete(body.transformNode.uniqueId);
+  }
   endPush(): void {
     if (!this.pushed) return;
     this.pushed.body.setLinearVelocity(Vector3.ZeroReadOnly);
@@ -265,6 +276,7 @@ export class CharacterController {
       case 'dead': case 'locked': wx = wz = 0; this.move(dt, 0, 0, 0, input); break;
       default: this.move(dt, wx, wz, amount, input);
     }
+    if (this.mode === 'air') { if (this.drift.x || this.drift.z) this.carry(this.drift.x * dt, 0, this.drift.z * dt); } else this.drift.setAll(0);
     this.fillPose();
   }
 
@@ -318,6 +330,7 @@ export class CharacterController {
   private move(dt: number, wx: number, wz: number, amount: number, input: InputFrame): void {
     const free = this.mode === 'ground' || this.mode === 'air' || this.mode === 'swim';
     this.syncBody();
+    this.forgetDecks();
     const sup = this.cc.checkSupport(dt, DOWN);
     const swimming = this.waterDepth > MOVE.swimDepth - 0.1 && this.mode !== 'interact' && this.mode !== 'dead';
     // running uphill moves her up as fast as a small jump, but only a jump or a blow ends the contact

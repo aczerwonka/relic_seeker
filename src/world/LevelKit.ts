@@ -9,6 +9,7 @@ import type { Fire, MatName, WaterOptions, WaterSurface, ZoneId } from '../core/
 import { mergeByMaterial } from '../assets/Geometry';
 import type { PropPart } from '../assets/PropsBuilder';
 import type { TerrainSpec } from '../assets/props/wild';
+import { FENCE } from '../gameplay/Rays';
 import type { BodyMeta } from '../gameplay/CharacterController';
 import { createFire } from '../shaders/FireShader';
 import { createWater } from '../shaders/WaterShader';
@@ -86,6 +87,9 @@ export class LevelKit {
     return b;
   }
   wall(x: number, y: number, z: number, w: number, h: number, d: number): void { this.box(x, y, z, w, h, d, { noGrab: true }); }
+
+  /** unseen barrier from `y0` to the sky over a wall or grating nobody may get past; the camera looks through it */
+  fence(x: number, y0: number, z: number, w: number, d: number): void { this.box(x, (y0 + 60) / 2, z, w, 60 - y0, d, { noGrab: true }).shape!.filterMembershipMask = FENCE; }
 
   // ───────── visuals ─────────
   /** adds a decoration at a place; static ones are merged by material */

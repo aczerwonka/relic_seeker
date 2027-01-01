@@ -51,7 +51,7 @@ export class Door {
   snap(open: boolean): void { this.open = open; this.tween.snap(+open); this.shut(!open); }
 }
 
-/** Solid box that follows `path(world.time)` (centre of its TOP) and lifts whoever stands on it. It does not carry her sideways: see the wrappers in zones 7 and 8. The path must be a pure function of time, so the bot can predict it. */
+/** Solid box that follows `path(world.time)` (centre of its TOP) and lifts whoever stands on it. It does not carry her sideways: that is what `raft` does. The path must be a pure function of time, so the bot can predict it. */
 export function platform(k: LevelKit, vis: PropPart, size: readonly [number, number, number], path: (time: number, out: Vector3) => Vector3, meta: BodyMeta = {}): Vector3 {
   const top = path(0, new Vector3());
   k.put(vis, top.x, top.y, top.z, 0, { live: true });
@@ -64,6 +64,16 @@ export function platform(k: LevelKit, vis: PropPart, size: readonly [number, num
     vis.root.position.copyFrom(top);
   });
   return top;
+}
+
+/** Platform that also takes her along sideways */
+export function raft(k: LevelKit, vis: PropPart, size: readonly [number, number, number], path: (time: number, out: Vector3) => Vector3, meta: BodyMeta = {}): void {
+  const top = platform(k, vis, size, path, { ...meta, carries: true }), was = top.clone();
+  k.world.onUpdate(k.zone, (dt) => {
+    const p = k.g.player, f = p.feet;
+    if (dt > 0 && p.mode === 'ground' && Math.abs(f.x - was.x) < size[0] / 2 + 0.2 && Math.abs(f.z - was.z) < size[2] / 2 + 0.2 && Math.abs(f.y - was.y) < 0.3 && Vector3.DistanceSquared(top, was) < 1) p.ride(top.x - was.x, top.y - f.y + 0.01, top.z - was.z, dt);
+    was.copyFrom(top);
+  });
 }
 
 /** 0 = in the floor, 1 = out; a pure function of time: rest, a short warning twitch, a quick thrust, slowly back */

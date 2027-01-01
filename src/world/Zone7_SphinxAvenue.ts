@@ -13,7 +13,7 @@ import { ferry, GuardPuzzle, makeSunCourt, TimedGate } from '../gameplay/DesertP
 import { LeverPuzzle } from '../gameplay/PuzzleSystem';
 import { Tween } from './anim';
 import { LevelKit } from './LevelKit';
-import { Door } from './Mechanics';
+import { Door, raft } from './Mechanics';
 import type { Game } from './World';
 import type { Build } from './Stages';
 
@@ -46,6 +46,8 @@ export const shuttleX = (t: number) => SHUTTLE.x0 + (SHUTTLE.x1 - SHUTTLE.x0) * 
 const HALLS = { x: 18.8, z0: 1015.6, z1: 1030.8, y: 0.4 };
 /** the great pylon and the terrace of the tomb */
 const PY = { z: 978, h: 18 }, TOP = 12;
+/** grating on top of the great pylon */
+const GRATE = 3, GRATE_Z = 980.62;
 const GATE_TIME = 20, BEAM_Y = 1.6;
 const POOL = { x: 19.6, z: 905, r: 3.8 };
 
@@ -148,18 +150,7 @@ export function* buildZone7(g: Game): Build {
   const crag = (x: number, y: number, z: number, a: number, h: number, b: number, quads: number, far = false) => k.put(P.rock({ w: a, h, d: b, mat: 'cliff', seed: seed(), quads }), x, y + h / 2, z, 0, { far });
 
   /** slides sideways and takes her along; no hanging on its rim, the hands would stay where they are */
-  const slide = (vis: PropPart, size: readonly [number, number, number], x: (t: number) => number, y: (t: number) => number, z: number): void => {
-    const body = k.moving('box', V(x(0), y(0) - size[1] / 2, z), V(...size), PhysicsMotionType.ANIMATED, { surface: 'stone', noGrab: true }), n = body.transformNode.position;
-    k.put(vis, x(0), y(0), z, 0, { live: true });
-    body.disablePreStep = false;
-    let was = x(w.time);
-    w.onUpdate(7, () => {
-      const at = x(w.time), d = at - was, p = g.player, f = p.feet;
-      was = at;
-      n.x = vis.root.position.x = at; vis.root.position.y = y(w.time); n.y = vis.root.position.y - size[1] / 2;
-      if (d && Math.abs(d) < 1 && p.mode === 'ground' && Math.abs(f.x - at) < size[0] / 2 + 0.25 && Math.abs(f.z - z) < size[2] / 2 + 0.25 && Math.abs(f.y - y(w.time)) < 0.35) p.carry(d, 0, 0);
-    });
-  };
+  const slide = (vis: PropPart, size: readonly [number, number, number], x: (t: number) => number, y: (t: number) => number, z: number): void => raft(k, vis, size, (t, o) => o.set(x(t), y(t), z), { noGrab: true });
 
   yield 0.14;
   // ───── state ─────
@@ -233,9 +224,11 @@ export function* buildZone7(g: Game): Build {
   sphinx(-10, 0, 910, 8, -Q); sphinx(10.4, 0, 913, 7, Q);
   // the row is broken by a fallen wall: the way on leads over the backs
   k.put(P.block(12.4, 4.7, 2.6, { mat: 'templeStone', seed: seed(), ruin: 0.32 }), 0, 2.3, 894.6); k.wall(0, 2.1, 894.6, 12.6, 4.4, 2.3);
+  // its ends lean on the sphinxes, or one could walk past over their paws
+  for (const s of [-1, 1]) { k.put(P.block(1.8, 4.5, 2.5, { mat: 'templeStone', seed: seed(), ruin: 0.32 }), s * 7, 2.2, 894.6, s * 0.05); k.wall(s * 7.05, 2.1, 894.6, 1.9, 4.4, 2.3); }
   fallen(-0.6, 4.3, 894.4, 13, Q + 0.12);
   rubble(0, 0, 891.6, 11, 4, 60); rubble(1, 0, 897.4, 10, 3, 44);
-  for (const s of [-1, 1]) { k.boulder(s * 16.8, 1.2, 894.6, 6.4, 7.5, 5, s); k.wall(s * 17.2, 4, 894.6, 5, 12, 4.4); }
+  for (const s of [-1, 1]) { k.boulder(s * 16.8, 1.2, 894.6, 6.4, 7.5, 5, s); k.wall(s * 16.8, 4, 894.6, 5.8, 12, 4.4); }
   // kiosk that has lost its roof
   stone(-11.2, 4.3, 901.6, 4.6, 5, 4.6);
   for (const [a, b, h] of [[-13.1, 903.5, 2.6], [-9.3, 903.5, 1.1]] as const) k.column(a, 4.3, b, h, 0.3, 'templeStone', true);
@@ -250,6 +243,9 @@ export function* buildZone7(g: Game): Build {
     for (const f of [-1, 1]) for (const m of [0.24, 0.8]) k.cyl(s * (2.9 + m * 11.55), 0, 917 + f * 1.75, 0.4, 9.4, { noGrab: true });
   }
   k.wall(0, 6.6, 917, 3.6, 4, 3);
+  // the enclosure runs on into the dunes on both sides: no way round the guards
+  for (const s of [-1, 1]) wall(s * 21.6, -1, 917, 13.6, 9.6, 2.6, 'ns');
+  k.fence(0, 8.4, 917, 60, 2);
   const second = new Door(k, E.stoneDoor({ width: 3.6, height: 4.6, seed: seed() }), { x: 0, y: 0, z: 917, width: 3.6, height: 4.6 });
   const seals = [0, 5, 3].map((sign, i) => { const d = E.dial({ radius: 0.72, sign }); k.put(d, (i - 1) * 1.75, 6.3, 915.3, 0, { live: true, shadow: false }); return d; });
   const heads = GUARDS.map(([x, y, z], i) => {
@@ -341,7 +337,10 @@ export function* buildZone7(g: Game): Build {
     // what is left of an upper storey closes the outer end of the tower
     wall(s * 22, PY.h - 0.1, PY.z, 1, 3.6, 5);
     k.box(s * 12.25, 17.35, PY.z, 20.7, 1.3, 5.5, { surface: 'stone' });
-    wall(s * 31, 0, PY.z, 17, 9.4, 3, 'ns');
+    wall(s * 31, 0, PY.z, 17, 9.4, 3, 'ns'); k.fence(s * 31, 9.3, PY.z, 18, 2.4);
+    // grating along the northern edge: the way into the court leads back down and through the gate
+    for (let i = 0; i < 4; i++) k.put(P.bars({ width: 4.9, height: GRATE }), s * (4.4 + i * 4.95), PY.h, GRATE_Z);
+    k.fence(s * 12.3, PY.h - 0.2, GRATE_Z, 20.8, 0.24);
     pharaoh(s * 6.6, 0, 971.6, 7.4);
     k.fireBowl(s * 3.4, 0, 968, 0.5);
     // masts for banners
@@ -359,6 +358,7 @@ export function* buildZone7(g: Game): Build {
   // over the gate
   ledge(0, 15.4, PY.z, 3, 1, 3); ledge(0, 17.3, PY.z, 1.9, 1.9, 1.9);
   k.secret(11, 1.7, 14.4, 980, false);
+  k.put(P.bars({ width: 4.2, height: PY.h + GRATE - 14.4 }), 0, 14.4, GRATE_Z); k.fence(0, 14.3, GRATE_Z, 7.2, 0.24);
   // eastern tower: a broken outer stair, also the way down
   for (const [x, top, z] of [[16.8, 14.9, 974.4], [12.2, 11.7, 973.8], [16.8, 8.5, 973.6], [12.2, 5.4, 973.6], [16.6, 2.5, 973]] as const) corbel(x, top, z, 3, 1.2, top > 14 ? 3.4 : 3);
   lever(EAST, 9, PY.h, 978.6, Math.PI, 'Zwolnij przeciwwagę', () => drop(1));

@@ -246,7 +246,7 @@ export function* buildZone4(g: Game): Build {
   const seats = Array.from({ length: W.n }, (_, i) => {
     const vis = part(k, 'wheelSeat', (q) => wheelSeatPart(q, { w: W.deck[0], d: W.deck[1], hang: HANG }));
     k.put(vis, W.x, W.y, W.z, 0, { live: true });
-    const body = k.moving('box', place(0, i), V(W.deck[0], 0.3, W.deck[1]), PhysicsMotionType.ANIMATED, { surface: 'wood', noGrab: true });
+    const body = k.moving('box', place(0, i), V(W.deck[0], 0.3, W.deck[1]), PhysicsMotionType.ANIMATED, { surface: 'wood', noGrab: true, carries: true });
     body.disablePreStep = false;
     return { vis: vis.root.position, n: body.transformNode.position };
   });

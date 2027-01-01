@@ -1,5 +1,5 @@
 // Dziury w świecie: PORT=52xx node dev/holes.mjs <strefa> [odstęp m=5] [ile zdjęć=8]
-// Potrzebuje dev/holes.ts (kopiuj oba pliki). Pierwszy bieg po starcie vite może paść na przeładowaniu strony: powtórz.
+// Potrzebuje dev/holes.ts i dev/reach.ts (kopiuj wszystkie trzy). Pierwszy bieg po starcie vite może paść na przeładowaniu strony: powtórz.
 // Obchodzi wszystko, dokąd da się dojść, i wypisuje miejsca, gdzie widać tyły ścian, pustkę pod horyzontem albo niewidzialne ściany.
 // `from` to x,y,z,yaw,pitch gracza: wklej do dev/shoot.mjs, żeby zobaczyć prawdziwy obraz. Obrazy: dev/shots/holes-<strefa>-*.png (purpura = tył, turkus = pustka).
 import fs from 'node:fs';
