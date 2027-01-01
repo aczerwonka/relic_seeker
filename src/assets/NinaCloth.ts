@@ -83,26 +83,29 @@ export function clothAtlas(S: number, top: readonly [number, number], trousers: 
   for (let i = 0; i < S * S; i++) { set.albedo[i * 4] = set.albedo[i * 4 + 1] = set.albedo[i * 4 + 2] = 235; set.albedo[i * 4 + 3] = 255; set.normal[i * 4] = set.normal[i * 4 + 1] = 128; set.normal[i * 4 + 2] = set.normal[i * 4 + 3] = 255; }
   // ── tank top ──
   const a = new Patch(S, Math.round(S * 0.486), top[0], top[1]), n1 = every2(noise(7, 5, 402)), n2 = every2(noise(17, 12, 403)), n3 = every2(noise(40, 90, 404)), n4 = every2(noise(300, 260, 405));
-  const side = (u: number, v: number): number => { const d = abs(((u - 0.25 + 1) % 0.5) - 0) , e = min(d, 0.5 - d); return clamp((0.064 - 0.02 * v - e) / 0.004 + 0.5); }; // ribbed side panels
+  const side = (u: number, v: number): number => { const d = abs(((u - 0.25 + 1) % 0.5) - 0) , e = min(d, 0.5 - d); return 0 * clamp((0.064 - 0.02 * v - e) / 0.004 + 0.5); }; // ribbed side panels: off for the shirt
   for (let y = 0; y < a.h; y++) for (let x = 0; x < S; x++) {
     const u = x / S, v = y / a.h, i = y * S + x, p = side(u, v), w = n1(u, v, x) - 0.5;
     a.H[i] = 0.0006 * w * (1.2 - v) + 0.0004 * (n2(u + w * 0.05, v, x) - 0.5) + 0.00009 * (n4(u, v, x) - 0.5) + p * 0.00028 * cos((u * top[0] / 0.0046) * 2 * PI) - 0.0003 * p;
     a.T[i] = (0.96 + 0.07 * (n3(u, v, x) - 0.5) + 0.09 * (n4(u, v, x) - 0.5) + 0.06 * w) * mix(1, 0.7, p);
   }
+  /** red flannel: dark bands that cross, a thin pale line between them */
+  const plaid = (x: number, y: number, k: number): [number, number, number] => {
+    const band = (t: number): number => { const f = abs(t - floor(t) - 0.5); return clamp((0.21 - f) / 0.03 + 0.5); }, thin = (t: number): number => { const f = abs(t - floor(t + 0.5)); return clamp((0.028 - f) / 0.015 + 0.5); };
+    const d = 1 - 0.36 * (band(x) + band(y)), l = 0.3 * max(thin(x), thin(y));
+    return srgb(mix(162 * d, 205, l) * k, mix(40 * d * d, 160, l) * k, mix(34 * d * d, 120, l) * k);
+  };
   const jig = (k: number): number => (r() - 0.5) * k;
   /** a crease is a sharp ridge with a softer hollow under it, never a round worm */
   const crease = (p: P2[], w: number, k: number): void => { const q = p.flatMap((e, i): P2[] => (i ? [[mix(p[i - 1][0], e[0], 0.5) + jig(0.012), mix(p[i - 1][1], e[1], 0.5) + jig(0.016)], [e[0] + jig(0.016), e[1] + jig(0.02)]] : [e])); a.stroke(q, w * 1.5, k, 0.025, false, true); a.stroke(q.map(([u, v]): P2 => [u, v - (w * 1.3) / top[1]]), w, -k * 0.5, -0.05, false, true); };
-  for (let i = 0; i < 15; i++) { const u = r(), v = 0.02 + r() ** 1.6 * 0.15, l = 0.05 + r() * 0.1, d = (r() < 0.5 ? -1 : 1) * (0.03 + r() * 0.05); crease([[u, v], [u + l * 0.5, v + d * 0.6], [u + l, v + d]], 0.003 + r() * 0.0025, 0.0010); } // gathered over the belt
+  for (const v of [0.032, 0.039]) a.stitch(Array.from({ length: 41 }, (_, i): P2 => [i / 40, v]), -0.35); // hem
+  for (let i = 0; i < 9; i++) { const u = r(), v = 0.07 + r() ** 1.6 * 0.2, l = 0.05 + r() * 0.1, d = (r() < 0.5 ? -1 : 1) * (0.03 + r() * 0.05); crease([[u, v], [u + l * 0.5, v + d * 0.6], [u + l, v + d]], 0.003 + r() * 0.0025, 0.0010); } // gathered over the belt
   for (const s of [-1, 1]) {
     const c = (u: number): number => 0.5 + s * u;
-    for (let i = 0; i < 5; i++) crease([[c(0.225), 0.63 - i * 0.03], [c(0.19 - i * 0.005), 0.585 - i * 0.034], [c(0.135 - i * 0.012), 0.565 - i * 0.03]], 0.0034, 0.0012); // drag lines from the armpit
-    for (let i = 0; i < 4; i++) crease([[c(0.115 + i * 0.016), 0.4 - i * 0.02], [c(0.15 + i * 0.012), 0.345 - i * 0.03], [c(0.2), 0.32 - i * 0.045]], 0.004, 0.0007); // from under the bust to the side seam
-    for (let i = 0; i < 3; i++) { const h = jig(0.05), e = r() * 0.09; crease([[c(0.21), 0.29 + h - i * 0.055], [c(0.15), 0.25 + h - i * 0.055], [c(0.08 + e), 0.2 + h - i * 0.05]], 0.005, 0.0007); } // pull of the waist
     for (let i = 0; i < 5; i++) crease([[c(0.28), 0.5 - i * 0.08], [c(0.34), 0.47 - i * 0.08], [c(0.42), 0.485 - i * 0.085]], 0.004, 0.0012);
-    crease([[c(0.055), 0.375], [c(0.09), 0.36], [c(0.13), 0.385]], 0.004, 0.0009); crease([[c(0.06), 0.505], [c(0.03), 0.497], [c(0.0), 0.5]], 0.0048, 0.0008);
-    for (const e of [-1, 1]) a.seam(Array.from({ length: 9 }, (_, i): P2 => { const v = i / 8; return [c(0.25 + e * (0.064 - 0.02 * v)), v]; }), [-0.0035, 0.0035]);
+    a.seam(Array.from({ length: 9 }, (_, i): P2 => [c(0.25), i / 8]), []);
   }
-  bake(set, a, S - a.h - Math.round(S * 0.007), (u, v) => { const p = side(u, v), k = 0.94 + 0.1 * v; return p > 0.5 ? srgb(108 * k, 36 * k, 30 * k) : srgb(150 * k, 52 * k, 40 * k); });
+  bake(set, a, S - a.h - Math.round(S * 0.007), (u, v) => { return plaid(u * 12, (v * top[1] * 12) / top[0], 0.94 + 0.1 * v); });
   // ── trousers ──
   const b = new Patch(S, Math.round(S * 0.476), trousers[0], trousers[1]), m1 = every2(noise(5, 9, 411)), m2 = every2(noise(14, 22, 412)), m3 = every2(noise(60, 84, 413)), m4 = every2(noise(260, 400, 414));
   for (let y = 0; y < b.h; y++) for (let x = 0; x < S; x++) { const u = x / S, v = y / b.h, i = y * S + x, w = m1(u, v, x) - 0.5, c = m2(u + w * 0.08, v, x) - 0.5; b.H[i] = 0.0011 * w + 0.0008 * c + 0.0001 * (m4(u, v, x) - 0.5); b.T[i] = 0.95 + 0.12 * w - 0.08 * c + 0.1 * (m3(u, v, x) - 0.5) + 0.1 * (m4(u, v, x) - 0.5); }

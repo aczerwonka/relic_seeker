@@ -13,7 +13,7 @@ import { type Field, Geo, PI, type V3, abs, add, detail, clamp, cos, min, sin, s
 import { NinaAnimator, J, JOINTS, type NinaSockets } from './NinaAnimator';
 import { Braid, BRAID_BONES, buildTailGeometry } from './Braid';
 import { HALF, armF, armInv, bodyF, buildArm, buildBoot, buildBust, pelvisF, torsoF } from './NinaBody';
-import { BOOT, BOOT_D, BRASS, GLOVE, HOLSTER_AT, LACE, SOLE, buildBelt, buildCompass, buildFlarePistol, buildHolster, buildMapTube, buildPack, buildTop, buildTorch, buildTrousers, packF } from './NinaGear';
+import { BOOT, BOOT_D, BRASS, HOLSTER_AT, LACE, SOLE, buildCompass, buildFlarePistol, buildHolster, buildMapTube, buildPack, buildSleeve, buildTop, buildTorch, buildTrousers, packF } from './NinaGear';
 
 export function createNina(ctx: Ctx): NinaHero { return new NinaHero(ctx); }
 
@@ -79,13 +79,13 @@ export class NinaHero implements Nina {
     buildTop(cloth, ao);
     // limbs and their gear are made once and mirrored
     const sided = [skin, cloth, leather, metal], marks = sided.map((g) => [g.pos.length / 3, g.idx.length]);
-    buildArm(skin, leather, ao, GLOVE, BOOT_D);
+    buildArm(skin, ao);
+    buildSleeve(cloth, ao);
     buildTrousers(cloth, ao); // boots and trousers hide the whole leg, so there is none
     buildBoot(leather, metal, { main: BOOT, dark: BOOT_D, sole: SOLE, lace: LACE, brass: BRASS }, ao);
     const swap = Int16Array.from(JOINTS, (j, i) => { const n = j.name, k = JOINTS.findIndex((o) => o.name === (n.endsWith('R') ? n.slice(0, -1) + 'L' : n.endsWith('L') ? n.slice(0, -1) + 'R' : n)); return k < 0 ? i : k; }), pairs = Int16Array.from({ length: nodes.length }, (_, i) => swap[i] ?? i);
     for (const [a, b] of [[HALF.kneeL, HALF.kneeR], [HALF.hipL, HALF.hipR], [HALF.elbL, HALF.elbR], [HALF.shoL, HALF.shoR]]) { pairs[a] = b; pairs[b] = a; }
     sided.forEach((g, i) => g.mirror(marks[i][0], marks[i][1], pairs));
-    buildBelt(cloth, leather, metal, ao);
     buildPack(leather, metal, ao);
     buildHolster(leather, metal);
     buildMapTube(leather, metal);

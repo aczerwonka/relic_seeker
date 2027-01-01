@@ -1,47 +1,71 @@
-// Nina's clothes and equipment: field shirt, scarf, shorts, belt, flare pistol, pack with map tube, torch.
+// Nina's clothes and equipment: checked shirt, trousers, flare pistol, pack with map tube, torch.
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Col, Field, V3, Weights } from './NinaSculpt';
-import { type Row, Geo, PI, abs, add, atan2, blend, block, box, clamp, cos, duck, ell, hide, hypot, lathe, lerp3, march, mat4, max, min, mix, norm, onto, plain, sin, smin, smooth, sqrt, strap, sub, trimStrap, tube } from './NinaSculpt';
+import { type Row, Geo, PI, abs, add, atan2, blend, block, box, clamp, cos, duck, ell, grad, hide, hypot, lathe, lerp3, march, mat4, max, min, mix, norm, onto, plain, sin, smin, smooth, sqrt, strap, sub, trimStrap, tube } from './NinaSculpt';
 import { J } from './NinaAnimator';
-import { type Ao, BX, X, Z, armF, armInv, armP, bodyF, bootF, legF, one, pelvisF, rowsY, shoulderFan, wLeg, wUpper } from './NinaBody';
+import { type Ao, BX, X, Z, armF, armInv, armN, armP, bodyF, bootF, legF, one, pelvisF, rowsY, shoulderFan, wArm, wLeg, wUpper } from './NinaBody';
 
 export const SHIRT_D: Col = [0.093, 0.012, 0.009], TROUSERS_D: Col = [0.037, 0.033, 0.03];
-export const BELT: Col = [0.05, 0.03, 0.02], BOOT: Col = [0.16, 0.082, 0.042], BOOT_D: Col = [0.06, 0.034, 0.022], SOLE: Col = [0.03, 0.026, 0.024], GLOVE: Col = [0.2, 0.1, 0.045], LACE: Col = [0.2, 0.135, 0.08];
+export const BELT: Col = [0.05, 0.03, 0.02], BOOT: Col = [0.16, 0.082, 0.042], BOOT_D: Col = [0.06, 0.034, 0.022], SOLE: Col = [0.03, 0.026, 0.024], LACE: Col = [0.2, 0.135, 0.08];
 export const WHITE: Col = [1, 1, 1], STEEL: Col = [0.62, 0.63, 0.65], DARK: Col = [0.03, 0.03, 0.033], BRASS: Col = [0.78, 0.53, 0.22];
 const HOLSTER: Col = [0.036, 0.025, 0.019], PACK: Col = [0.17, 0.105, 0.052], PACK_D: Col = [0.115, 0.07, 0.036], TRIMC: Col = [0.15, 0.075, 0.035];
 const scale = (c: Col, k: number): Col => [c[0] * k, c[1] * k, c[2] * k];
 
-// ───────────── tank top ─────────────
-const bridge = ell([0, 1.253, 0.06], [0.036, 0.04, 0.038]);
-/** cloth spans the hollows of the body and gathers above the belt */
-export const topF: Field = (x, y, z) => smin(bodyF(x, y, z), bridge(x, y, z), 0.03) - 0.0034
-  - 0.0026 * smooth(1.06, 1.0, y) - (0.0008 * sin(y * 90 + 34 * x + 1.6 * sin(x * 29 + z * 27 + 1)) * (0.5 + 0.5 * sin(x * 37 - y * 41 + z * 23 + 2)) + 0.0006 * sin(y * 150 - 95 * x + z * 50)) * smooth(1.075, 1.015, y);
-const neckKeep = (p: V3): number => { const ry = mix(0.034, 0.08, smooth(-0.05, 0.03, p[2])); return (sqrt((p[0] / 0.069) ** 2 + (min(0, p[1] - 1.452) / ry) ** 2) - 1) * 0.05; };
-const armX = (y: number): number => mix(0.1, 0.146, smooth(1.37, 1.285, y));
-const TOP_LOW = 0.985, TOP_FAN = 1.335;
+// ───────────── checked shirt ─────────────
+const bridge = ell([0, 1.245, 0.056], [0.05, 0.06, 0.042]), drape = ell([0, 1.1, 0.0], [0.116, 0.2, 0.08]);
+/** flannel hangs from the bust and the shoulder blades, worn over the trousers */
+export const topF: Field = (x, y, z) => {
+  let f = smin(smin(bodyF(x, y, z), bridge(x, y, z), 0.035), drape(x, y, z), 0.03);
+  if (y < 1.07) f = smin(f, trousersF(x, y, z) + 0.05 * smooth(1.02, 1.07, y), 0.03);
+  const low = smooth(1.2, 1.05, y), a = atan2(x, z);
+  return f - 0.0046 - 0.0075 * low * (1 - 0.6 * smooth(1.03, 0.97, y)) - 0.0015 * smooth(0.96, 0.93, y)
+    - low * (0.0017 * sin(a * 7 + y * 9 + 1) + 0.0013 * sin(a * 4 - y * 31)) - 0.0012 * sin(y * 62 + 9 * x + 1.5 * sin(a * 3)) * smooth(1.13, 1.06, y) * smooth(0.94, 1.0, y);
+};
+const neckKeep = (p: V3): number => { const ry = mix(0.026, 0.05, smooth(-0.05, 0.03, p[2])); return (sqrt((p[0] / 0.066) ** 2 + (min(0, p[1] - 1.457) / ry) ** 2) - 1) * 0.05; };
+const armX = (y: number): number => mix(0.118, 0.15, smooth(1.37, 1.285, y));
+const TOP_LOW = 0.928, TOP_FAN = 1.335, SLEEVE = -0.196;
+/** the hem moves with the hips and the thighs, the rest with the spine */
+const wTee = (p: V3): Weights => { const k = smooth(1.01, 0.95, p[1]); return k <= 0 ? wUpper(p) : [...wUpper(p).map((e): [number, number] => [e[0], e[1] * (1 - k)]), ...wLeg(p).map((e): [number, number] => [e[0], e[1] * k])]; };
 export function buildTop(g: Geo, ao: Ao): void {
   const i0 = g.idx.length, uv = (s: number) => (_p: V3, a: number): [number, number] => [a / (2 * PI) + 0.5, 0.507 + 0.486 * s];
-  tube(g, { rows: rowsY(54, (t) => ({ o: [0, mix(TOP_LOW, TOP_FAN, t), -0.012], u: Z, v: X })), seg: 112, arc: [-PI, PI], field: topF, w: wUpper, color: WHITE, ao, uv: (p, a, r) => uv((r / 53) * 0.68)(p, a) });
+  const body: Row[] = [[TOP_LOW + 0.02, 0.965], [TOP_LOW + 0.001, 0.985], ...Array.from({ length: 60 }, (_, i): [number, number] => [mix(TOP_LOW, TOP_FAN, i / 59), 1])].map(([y, r]) => ({ o: [0, y, -0.012], u: Z, v: X, r }));
+  tube(g, { rows: body, seg: 112, arc: [-PI, PI], field: topF, w: wTee, color: WHITE, ao, uv: (p, a, r) => uv(0.012 + (max(0, r - 2) / 59) * 0.668)(p, a) });
   tube(g, { rows: shoulderFan(TOP_FAN, 34, 72), seg: 112, arc: [-PI, PI], field: topF, w: wUpper, color: WHITE, ao, uv: (p, a, r) => uv(0.68 + (r / 33) * 0.32)(p, a) });
-  g.clip(i0, (p) => min(neckKeep(p), armX(p[1]) - abs(p[0])));
-  // bindings run exactly along the cuts
+  g.clip(i0, (p) => { // the sleeve takes over at the armhole, and below it wherever the surface belongs to the arm
+    const q = armInv(p[0], p[1], p[2]); return min(neckKeep(p), p[1] < 1.06 ? 1 : armX(p[1]) - abs(p[0]), q[1] < -0.075 && p[1] > 1.06 ? -0.036 - q[0] : 1);
+  });
   const O: V3 = [0, TOP_FAN, -0.012], neck = Array.from({ length: 40 }, (_, i): V3 => {
     const a = (i / 40) * 2 * PI; let lo = 0.05, hi = 1.4, p: V3 = O;
     for (let k = 0; k < 11; k++) { const e = (lo + hi) / 2, d: V3 = [sin(a) * cos(e), sin(e), cos(a) * cos(e)]; p = add(O, d, march(topF, O, d, 0.3)); if (neckKeep(p) > 0) lo = e; else hi = e; }
     return p;
   });
-  strap(g, topF, neck, { width: 0.0105, thick: 0.0024, w: wUpper, color: SHIRT_D, steps: 2, closed: true, uv: plain, ao });
-  for (const s of [-1, 1]) {
-    const arm = Array.from({ length: 34 }, (_, i): V3 => {
-      const b = (i / 34) * 2 * PI, at = (q: number): V3 => { const y = 1.37 + cos(b) * q; return [s * armX(y), y, -0.012 + sin(b) * q]; };
-      let lo = 0, hi = 0.004; while (hi < 0.16 && topF(...at(hi)) < 0) { lo = hi; hi += 0.004; }
-      for (let k = 0; k < 6; k++) { const m = (lo + hi) / 2; if (topF(...at(m)) < 0) lo = m; else hi = m; }
-      return at(lo);
-    });
-    strap(g, topF, arm, { width: 0.0105, thick: 0.0024, w: wUpper, color: SHIRT_D, steps: 2, closed: true, uv: plain, ao });
+  strap(g, topF, neck, { width: 0.012, thick: 0.0022, w: wUpper, color: SHIRT_D, steps: 2, closed: true, uv: plain, ao });
+  const check = (u0: number, s0: number, half: number) => (x: number, run: number): [number, number] => [u0 + (x * half) / 0.74, 0.507 + 0.486 * (s0 + run * 1.64)];
+  // button placket
+  const front = Array.from({ length: 12 }, (_, i): V3 => [0, mix(TOP_LOW + 0.003, 1.4, i / 11), 0.12]);
+  strap(g, topF, front, { width: 0.03, thick: 0.0015, w: wTee, color: [0.86, 0.86, 0.86], steps: 3, uv: check(0.5, 0.012, 0.015), ao });
+  for (let i = 0; i < 6; i++) {
+    const p = onto(topF, [0, 0.965 + i * 0.08, 0.12], 0.0014), n = grad(topF, p);
+    lathe(g, mat4(p, PI / 2 - Math.asin(clamp(n[1], -1, 1))), [[0.0056, 0], [0.0054, 0.0017], [0.0036, 0.0021], [0.0004, 0.0015]], 10, [0.62, 0.5, 0.36], wTee(p), plain());
   }
+  // collar, folded flat, open at the throat
+  const half: V3[] = [[0.05, 1.376, 0.085], [0.05, 1.408, 0.066], [0.07, 1.44, 0.03], [0.079, 1.456, -0.012], [0.066, 1.464, -0.05], [0.036, 1.466, -0.07]];
+  strap(g, topF, [...half, [0, 1.466, -0.076], ...[...half].reverse().map((p): V3 => [-p[0], p[1], p[2]])], { width: 0.036, thick: 0.0036, w: wUpper, color: [0.92, 0.92, 0.92], steps: 5, lift: 0.0022, uv: (x, run) => [0.5 + run / 0.74, 0.7 + x * 0.018 * 0.8], ao });
 }
-
+/** right sleeve, mirrored: shares the field of the shirt, so the seam closes; wide at the hem */
+export function buildSleeve(g: Geo, ao: Ao): void {
+  const field: Field = (x, y, z) => { const p = armP([x, y, z]), k = smooth(-0.05, -0.09, y), own = armF(x, y, z) - 0.0046; return (k >= 1 ? own : mix(topF(p[0], p[1], p[2]), own, k)) - 0.0085 * smooth(-0.05, SLEEVE, y) - 0.0016 * smooth(-0.07, -0.11, y) * sin(atan2(x, z) * 3 + y * 55); };
+  const ys = Array.from({ length: 26 }, (_, i) => mix(-0.012, SLEEVE, i / 25)), rows: Row[] = [];
+  for (let i = 0; i < 16; i++) rows.push({ o: [0, -0.012, 0], u: Z, v: X, n: [0, 1, 0], tilt: (mix(89.5, 6, i / 16) * PI) / 180 });
+  for (const y of ys) rows.push({ o: [0, y, 0], u: Z, v: X });
+  rows.push({ o: [0, SLEEVE - 0.001, 0], u: Z, v: X, r: 0.97 }, { o: [0, SLEEVE + 0.022, 0], u: Z, v: X, r: 0.9 });
+  const i0 = g.idx.length;
+  tube(g, { rows, seg: 48, field, w: wArm, xf: armP, xn: armN, rMax: 0.085, color: WHITE, ao, uv: (p, a) => [0.38 + 0.24 * abs(a / PI - 1), 0.507 + 0.486 * clamp(0.7 + p[1] * 2, 0.26, 0.7)] });
+  g.clip(i0, (p) => max(abs(p[0]) - armX(p[1]) + 0.0015, -0.075 - armInv(p[0], p[1], p[2])[1]));
+  // rolled cuff
+  const ring = Array.from({ length: 20 }, (_, i): V3 => { const a = (i / 20) * 2 * PI; return armP([sin(a) * 0.045, SLEEVE + 0.014, cos(a) * 0.045]); });
+  strap(g, (x, y, z) => { const q = armInv(x, y, z); return field(q[0], q[1], q[2]); }, ring, { width: 0.034, thick: 0.0042, w: (p) => wArm(armInv(p[0], p[1], p[2])), color: [0.9, 0.9, 0.9], steps: 2, closed: true, uv: (x, run) => [0.5 + run / 0.74, 0.7 + x * 0.014], ao });
+}
 
 // ───────────── trousers (right leg, mirrored) ─────────────
 const gs = (d: number, k: number): number => { const t = d / k; return t * t > 9 ? 0 : Math.exp(-t * t); };
@@ -80,39 +104,17 @@ export function buildKneeBrace(g: Geo, ao: Ao): void {
   for (const y of [0.564, 0.474]) strap(g, (x, q, z) => legF(x, q, z) - 0.0034, Array.from({ length: 16 }, (_, i): V3 => { const a = (i / 16) * 2 * PI; return [BX + sin(a) * 0.05, y, cos(a) * 0.055]; }), { width: 0.013, thick: 0.0026, w: wLeg, color: HOLSTER, closed: true, steps: 2 });
 }
 
-// ───────────── belt ─────────────
+// ───────────── buckles ─────────────
 const frame = (g: Geo, m: Matrix, w: number, h: number, t: number, c: Col, wt: Weights, uv: [number, number], pin = true): void => {
   const parts: [number, number, number, number][] = [[0, h, w, t], [0, -h, w, t], [-w + t, 0, t, h], [w - t, 0, t, h]]; if (pin) parts.push([w * 0.15, 0, w * 0.85, t * 0.6]);
   for (const [x, y, hx, hy] of parts) block(g, Matrix.Translation(x, y, 0).multiply(m), [hx, hy, t * 0.9], 0.001, c, wt, uv, undefined, 0);
 };
-export function buildBelt(cloth: Geo, leather: Geo, metal: Geo, ao: Ao): void {
-  const waist: Field = (x, y, z) => min(topF(x, y, z), trousersF(x, y, z)), Y0 = 0.994;
-  const ring = Array.from({ length: 20 }, (_, i): V3 => { const a = (i / 20) * PI * 2; return [sin(a) * 0.15, Y0 - 0.01 * cos(a), cos(a) * 0.09]; });
-  strap(leather, waist, ring, { width: 0.034, thick: 0.005, w: wUpper, color: BELT, steps: 2, closed: true, lift: 0.001, ao });
-  const at = (a: number, y = Y0): V3 => { const d: V3 = [sin(a), 0, cos(a)]; return add([0, y - 0.01 * cos(a), 0], d, march(waist, [0, y, 0], d, 0.3)); };
-  const f = add(at(0), [0, 0, 0.0075]), bm = mat4(f, -0.06), w = one(J.hips);
-  frame(metal, bm, 0.026, 0.0205, 0.0032, BRASS, w, [0, 0.3]);
-  block(metal, Matrix.Translation(-0.004, 0, -0.0015).multiply(bm), [0.016, 0.0135, 0.0018], 0.002, scale(BRASS, 0.55), w, [0, 0.35]);
-  lathe(metal, Matrix.RotationX(PI / 2).multiply(Matrix.Translation(-0.004, 0, 0)).multiply(bm), [[0.0085, 0], [0.008, 0.0022], [0.005, 0.003], [0.0045, 0.0018], [0.0005, 0.0018]], 10, BRASS, w, [0, 0.4]);
-  for (const a of [0.42, -0.42, 1.2, -1.2, 2.2, -2.2, PI]) {
-    const q = at(a), n: V3 = [sin(a), 0, cos(a)];
-    strap(cloth, null, [0.025, 0.012, -0.012, -0.027].map((h, i) => add(add(q, [0, h, 0]), n, i % 3 ? 0.0085 : 0.004)), { width: 0.0115, thick: 0.002, w: wUpper, color: TROUSERS_D, steps: 1, normal: n, uv: plain });
-  }
-  // ammunition pouch and a small map case on the belt
-  for (const [a, hw, hh] of [[-0.95, 0.021, 0.026], [2.62, 0.03, 0.028]] as const) {
-    const n: V3 = [sin(a), 0, cos(a)], p = add(at(a, Y0 - 0.012), n, 0.017), m = mat4(p, 0, a);
-    block(leather, m, [hw, hh, 0.0125], 0.006, BELT, w, hide, undefined, 2);
-    block(leather, Matrix.Translation(0, hh * 0.45, 0.004).multiply(m), [hw * 1.07, hh * 0.62, 0.0112], 0.005, scale(BELT, 0.72), w, hide, undefined, 2);
-    lathe(metal, Matrix.RotationX(PI / 2).multiply(Matrix.Translation(0, -hh * 0.02, 0.0155)).multiply(m), [[0.0042, 0], [0.0036, 0.0018], [0.0006, 0.0022]], 8, BRASS, w, [0, 0.4]);
-  }
-}
-
 // ───────────── belt holster of the flare pistol (right hip only) ─────────────
-export const HOLSTER_AT: V3 = [0.196, 0.948, -0.034];
+export const HOLSTER_AT: V3 = [0.19, 0.921, -0.034];
 export function buildHolster(g: Geo, metal: Geo): void {
-  const w = one(J.hips), m = mat4([HOLSTER_AT[0], 0.879, -0.019], 0, 0, 0.05), at = (x: number, y: number, z: number): Matrix => Matrix.Translation(x, y, z).multiply(m);
+  const w = one(J.hips), m = mat4([HOLSTER_AT[0], HOLSTER_AT[1] - 0.069, -0.019], 0, 0, 0.05), at = (x: number, y: number, z: number): Matrix => Matrix.Translation(x, y, z).multiply(m);
   block(g, m, [0.0205, 0.086, 0.041], 0.009, HOLSTER, w, hide, (p) => { const t = (p[1] + 0.086) / 0.172; return [p[0] * mix(0.9, 1.03, t), p[1], p[2] * mix(0.74, 1.04, t) + mix(0.009, 0, t)]; }, 2);
-  block(g, at(-0.019, 0.045, 0), [0.0032, 0.07, 0.03], 0.003, BELT, w, hide, undefined, 2);
+  block(g, at(-0.019, 0.02, 0), [0.0032, 0.07, 0.03], 0.003, BELT, w, hide, undefined, 2);
   block(g, at(0.0195, 0.03, 0), [0.0022, 0.012, 0.044], 0.002, TRIMC, w, hide, undefined, 1);
   lathe(metal, Matrix.RotationZ(-PI / 2).multiply(at(0.022, 0.03, 0)), [[0.005, 0], [0.0045, 0.0026], [0.001, 0.003]], 8, BRASS, w, [0, 0.4]);
 }
@@ -164,9 +166,6 @@ export function buildPack(g: Geo, metal: Geo, ao: Ao): void {
     const st = strap(g, topF, [[s * 0.055, 1.345, -0.118], [s * 0.072, 1.402, -0.098], [s * 0.0855, 1.436, -0.062], [s * 0.0895, 1.44, -0.012], [s * 0.0855, 1.405, 0.045], [s * 0.092, 1.35, 0.088], [s * 0.108, 1.28, 0.08], [s * 0.115, 1.225, 0.045], [s * 0.112, 1.2, -0.02], [s * 0.092, 1.198, -0.085], [s * 0.076, 1.2, -0.118]], { width: 0.025, thick: 0.0045, w: wUpper, color: TRIMC, steps: 6, lift: 0.0034, ao });
     for (const [i, hw] of [[32, 0.018], [38, 0.016]]) { const { p: q, n: qn } = st[i]; frame(metal, mat4(add(q, qn, 0.0062), -Math.asin(clamp(qn[1], -1, 1)), atan2(qn[0], qn[2])), hw * 0.85, i === 32 ? 0.0105 : 0.004, 0.0024, i === 32 ? BRASS : STEEL, wUpper(q), [0, 0.9], i === 32); }
   }
-  // sternum strap
-  strap(g, topF, [[-0.09, 1.318, 0.09], [-0.045, 1.312, 0.11], [0, 1.31, 0.11], [0.045, 1.312, 0.11], [0.09, 1.318, 0.09]], { width: 0.0125, thick: 0.003, w: wUpper, color: scale(TRIMC, 0.7), steps: 3, lift: 0.0045 });
-  const sb = onto(topF, [0, 1.31, 0.1], 0.0095); block(metal, mat4(sb), [0.0115, 0.009, 0.0032], 0.002, DARK, wUpper(sb), [0.5, 0.2]);
 }
 /** leather map tube slung across the back of the pack */
 export function buildMapTube(g: Geo, metal: Geo): void {

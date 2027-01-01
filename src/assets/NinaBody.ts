@@ -1,4 +1,4 @@
-// Nina's body: sculpted fields in bind space, skin weights, bare skin, gloves and boots.
+// Nina's body: sculpted fields in bind space, skin weights, bare skin and boots.
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Col, Field, Row, V3, WeightFn, Weights } from './NinaSculpt';
 import { Geo, PI, abs, add, ball, blend, box, clamp, cone, cos, cross, ell, exp, grad, hide, hypot, lathe, lerp3, limb, loft, march, max, min, mirrorX, mix, norm, onto, sin, smax, smin, smooth, spline, strap, sub, trimOf, tube } from './NinaSculpt';
@@ -185,7 +185,7 @@ export function buildBust(g: Geo, ao: Ao): void {
   tube(g, { rows: shoulderFan(1.335, 40, 80), seg: 80, field: (x, y, z) => bodyF(x, y, z) + 0.0016 * smooth(1.487, 1.507, y), w: wNeck, color: (p, n) => flesh(p, n, ao, sunny(p, n)), uv: (_p, a, r) => skinUv('bust', (a / (2 * PI) + 0.5) % 1.0001, r / 39), arc: [-PI, PI] });
   g.clip(i0, (p) => { const q = armInv(p[0], p[1], p[2]); return min(q[1] - q[0] * 0.35 + 0.02, 0.112 - abs(p[0])); });
 }
-export function buildArm(skin: Geo, leather: Geo, ao: Ao, GLOVE: Col, DARK: Col): void {
+export function buildArm(skin: Geo, ao: Ao): void {
   const field: Field = (x, y, z) => { const a = armF(x, y, z); if (y < -0.17) return a; const p = armP([x, y, z]); return smin(torsoF(p[0], p[1], p[2]), a, 0.034); };
   const rows: Row[] = []; // starts inside the shoulder, clipped against the bust
   for (let i = 0; i < 16; i++) rows.push({ o: [0, -0.012, 0], u: Z, v: X, n: Y, tilt: (mix(89.5, 6, i / 16) * PI) / 180 });
@@ -200,20 +200,16 @@ export function buildArm(skin: Geo, leather: Geo, ao: Ao, GLOVE: Col, DARK: Col)
     const b = smooth(0.045, -0.015, p[1]), k = smooth(-0.078, -0.095, p[1]) * 0.6, th = smooth(0.026, 0.045, p[2]) * smooth(-0.02, -0.04, p[1]);
     return [[fj, 1 - b], [hj, b * (1 - k) * (1 - th)], [p[2] > 0.018 ? i1 : f1, b * k * (1 - th)], [t1, b * th]];
   };
-  const palm: Row[] = [{ o: [0, 0.05, 0], u: Z, v: X, r: 0.9 }];
-  for (let i = 0; i <= 16; i++) palm.push({ o: [0, mix(0.052, -0.078, i / 16), 0.001], u: Z, v: X });
+  // bare palm: shares the arm's surface at the wrist
+  const palm: Row[] = [];
+  for (let i = 0; i <= 22; i++) palm.push({ o: [0, mix(0.014, -0.078, i / 22), 0.001], u: Z, v: X });
   for (let i = 1; i <= 3; i++) palm.push({ o: [0, -0.078, 0.001], u: Z, v: X, n: [0, -1, 0], tilt: (mix(0, 88, i / 3) * PI) / 180 });
-  const gloveF: Field = (x, y, z) => smin(palmF(x, y, z), armF(x, y + WR, z) + 0.012 * smooth(0, -0.03, y), 0.008) - 0.0013 - 0.0012 * smooth(0.012, 0.03, y);
-  tube(leather, { rows: palm, seg: 34, field: gloveF, w: wPalm, xf: hp, xn: armN, ao, color: (p) => { const s = 1 - 0.35 * g2(p[1] + 0.012, 0.003) - 0.3 * g2(abs(p[2]) - 0.017, 0.0022) * smooth(-0.015, -0.03, p[1]) * smooth(0, 0.006, p[0]); return [GLOVE[0] * s, GLOVE[1] * s, GLOVE[2] * s]; }, uv: (p, a) => hide(abs(a - PI) * 0.028, p[1]) });
-  const gb: Field = (x, y, z) => { const q = armInv(x, y, z); return gloveF(q[0], q[1] - WR, q[2]); };
-  const band = (y: number, width: number, color: Col, geo: Geo, uv?: (x: number, r: number) => [number, number], tilt = 0): void => { strap(geo, gb, Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * PI * 2; return hp([sin(a) * 0.022, y + tilt * cos(a), cos(a) * 0.026]); }), { width, thick: 0.0022, w: () => [[hj, y > 0.03 ? 0.15 : 0.7], [fj, y > 0.03 ? 0.85 : 0.3]], color, closed: true, steps: 1, uv, ao }); };
-  band(0.006, 0.013, DARK, leather); band(0.047, 0.01, DARK, leather);
-  // knuckle guard
-  strap(leather, gb, [[0.02, -0.083, 0.031], [0.024, -0.087, 0.01], [0.024, -0.085, -0.01], [0.02, -0.078, -0.029]].map((p) => hp(p as unknown as V3)), { width: 0.014, thick: 0.0024, w: () => one(hj), color: DARK, steps: 3 });
+  const handF: Field = (x, y, z) => mix(armF(x, y + WR, z), smin(palmF(x, y, z), armF(x, y + WR, z) + 0.012 * smooth(0, -0.03, y), 0.008), smooth(0.01, -0.012, y));
+  tube(skin, { rows: palm, seg: 44, field: handF, w: wPalm, xf: hp, xn: armN, color: (p, n) => { const q = hp(p), m = armN(n), k = smooth(0.012, -0.02, p[1]), c = flesh(q, m, (e, f) => mix(ao(e, f), 1, k), sunny(q, m)), s = 1 - 0.1 * k * smooth(0.3, -0.6, n[0]); return [c[0], c[1] * mix(1, 0.985, k) * s, c[2] * mix(1, 0.97, k) * s]; }, uv: (p, a) => skinUv('arm', a / (2 * PI), (ARM_Y[0] - (p[1] > -0.015 ? p[1] + WR : -1.06 - p[1] - WR)) / (ARM_Y[0] - ARM_Y[1])) });
   const digit = (g: Geo, a: V3, b: V3, c: V3, ra: number, rc: number, j0: number, j1: number, bare: boolean, color: Col): void => {
     // rings along a bent axis: knuckles, soft pads on the palm side, tapered tip with a nail
-    const d1 = norm(sub(b, a)), d2 = norm(sub(c, b)), first = g.pos.length / 3, S = bare ? 12 : 10;
-    const st: [number, number][] = bare ? [[0.6, 0.93], [0.86, 0.98], [1, 1.05], [1.12, 1], [1.3, 0.93], [1.46, 0.98], [1.54, 1], [1.68, 0.95], [1.82, 0.88], [1.92, 0.7], [1.98, 0.4], [2, 0.03]] : [[0, 1], [0.45, 1], [0.78, 1.01], [0.84, 1.07], [0.9, 1.06], [0.905, 0.86]];
+    const d1 = norm(sub(b, a)), d2 = norm(sub(c, b)), first = g.pos.length / 3, S = 12;
+    const st: [number, number][] = bare ? [[0, 1], [0.35, 0.97], [0.6, 0.94], [0.86, 0.98], [1, 1.05], [1.12, 1], [1.3, 0.93], [1.46, 0.98], [1.54, 1], [1.68, 0.95], [1.82, 0.88], [1.92, 0.7], [1.98, 0.4], [2, 0.03]] : [[0, 1], [0.4, 1], [0.8, 0.98], [1.1, 0.94], [1.4, 0.85], [1.6, 0.6]];
     const ring = (t: number, rr: number, an: number): { p: V3; n: V3 } => {
       const ctr = t <= 1 ? lerp3(a, b, t) : lerp3(b, c, t - 1), dir = norm(lerp3(d1, d2, smooth(0.7, 1.3, t))), rad = mix(ra, rc, t / 2) * rr, e1 = norm(cross(dir, X)), e2 = cross(dir, e1), ca = cos(an), sa = sin(an); // sa < 0: back of the finger
       const pad = bare && sa > 0 ? 1 + 0.1 * sa * (g2(t - 1.74, 0.16) + g2(t - 1.26, 0.14)) : 1, flat = mix(0.96, 0.8, smooth(1.2, 2, t)) * pad;
@@ -223,8 +219,8 @@ export function buildArm(skin: Geo, leather: Geo, ao: Ao, GLOVE: Col, DARK: Col)
     st.forEach(([t, rr]) => {
       const dir = norm(lerp3(d1, d2, smooth(0.7, 1.3, t))), cap = t > 1.7 ? (t - 1.7) / 0.3 : 0;
       for (let s = 0; s <= S; s++) {
-        const q = ring(t, rr, (s / S) * PI * 2), shade = bare ? 1 - 0.3 * smooth(0.95, 0.7, t) : 1;
-        g.vert(hp(q.p), armN(norm(add(q.n, dir, cap * 1.4))), ...(bare ? skinUv('digit', s / S, t / 2) : hide(abs(s / S - 0.5) * 0.05, t * 0.04)), [color[0] * shade, color[1] * shade, color[2] * shade], w(t));
+        const q = ring(t, rr, (s / S) * PI * 2), shade = 1;
+        g.vert(hp(q.p), armN(norm(add(q.n, dir, cap * 1.4))), ...skinUv('digit', s / S, t / 2), [color[0] * shade, color[1] * shade, color[2] * shade], w(t));
       }
     });
     g.grid(first, st.length, S + 1);
@@ -236,13 +232,13 @@ export function buildArm(skin: Geo, leather: Geo, ao: Ao, GLOVE: Col, DARK: Col)
     }
     g.grid(n0, 5, 5);
   };
+  const TONE: Col = [1, 0.97, 0.95];
   for (const f of FINGERS) {
     const a: V3 = [0, f.y + 0.012, f.z * 0.94], b: V3 = [-0.001, f.y - 0.039 * f.l, f.z * 1.04], c: V3 = [-0.0045, f.y - 0.079 * f.l, f.z * 1.05], [j0, j1] = f.idx ? [i1, i2] : [f1, f2];
-    digit(skin, a, b, c, f.r, f.r * 0.78, j0, j1, true, [1, 0.97, 0.95]);
-    digit(leather, a, b, c, f.r + 0.0013, f.r + 0.001, j0, j1, false, GLOVE);
+    digit(skin, a, b, c, f.r * 1.04, f.r * 0.78, j0, j1, true, TONE);
   }
-  digit(skin, TH1, TH2, TH3, 0.0079, 0.0062, t1, t2, true, [1, 0.97, 0.95]);
-  digit(leather, lerp3(TH0, TH1, 0.7), lerp3(TH1, TH2, 0.75), TH3, 0.0101, 0.0088, t1, t1, false, GLOVE);
+  digit(skin, lerp3(TH0, TH1, 0.5), lerp3(TH1, TH2, 0.35), TH2, 0.0098, 0.0078, t1, t1, false, TONE);
+  digit(skin, TH1, TH2, TH3, 0.0079, 0.0062, t1, t2, true, TONE);
 }
 // ───────────── boots ─────────────
 export interface BootColors { main: Col; dark: Col; sole: Col; lace: Col; brass: Col }
